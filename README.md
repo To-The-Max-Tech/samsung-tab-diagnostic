@@ -1,14 +1,20 @@
-Samsung Galaxy Tab Diagnostic Assistant
+# Samsung Galaxy Tab Diagnostic Assistant
 
-## An AI-assisted diagnostic and troubleshooting toolkit for Samsung Galaxy tablets.
+### An AI-assisted diagnostic and troubleshooting toolkit for Samsung Galaxy tablets.
 
-""Platform" (https://img.shields.io/badge/Platform-Ubuntu-orange)" (https://ubuntu.com/)
-""Language" (https://img.shields.io/badge/Language-Python-blue)" (https://www.python.org/)
-""AI" (https://img.shields.io/badge/AI-Ollama%20%7C%20OpenRouter-purple)" (https://ollama.com/)
-""Status" (https://img.shields.io/badge/Status-Early%20Development-yellow)" (#project-status)
-""Security" (https://img.shields.io/badge/Security-Read--Only%20Diagnostics-green)" (#security)
+[![Platform](https://img.shields.io/badge/Platform-Ubuntu-orange)](https://ubuntu.com/)
+[![Language](https://img.shields.io/badge/Language-Python-blue)](https://www.python.org/)
+[![AI](https://img.shields.io/badge/AI-Ollama%20%7C%20OpenRouter-purple)](https://ollama.com/)
+[![Status](https://img.shields.io/badge/Status-Early%20Development-yellow)](#project-status)
+[![Security](https://img.shields.io/badge/Security-Read--Only%20Diagnostics-green)](#security)
 
 ---
+
+## Overview
+
+Samsung Galaxy Tab Diagnostic Assistant is an AI-assisted toolkit designed to help diagnose, troubleshoot, and analyze Samsung Galaxy tablet issues using Python-based diagnostic utilities and AI-powered assistance.
+
+The project aims to provide a safe, read-only diagnostic environment with support for local AI models through Ollama and cloud-based AI through OpenRouter.
 
 ## Overview
 
