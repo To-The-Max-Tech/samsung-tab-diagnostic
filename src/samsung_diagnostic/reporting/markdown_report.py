@@ -1,0 +1,123 @@
+"""Markdown diagnostic report generation."""
+
+from datetime import datetime, timezone
+from typing import Dict, Any, Optional
+
+from samsung_diagnostic.diagnostics.usb import USBDevice, USBDiagnosticResult
+from samsung_diagnostic.diagnostics.adb import ABDDiagnosticResult
+
+
+class MarkdownReport:
+    """Markdown format diagnostic report generator."""
+    
+    def __init__(self, include_redacted: bool = False):
+        """Initialize Markdown report generator.
+        
+        Args:
+            include_redacted: Whether to include potentially sensitive data.
+        """
+        self.include_redacted = include_redacted
+    
+    def generate(
+        self,
+        usb_result: Optional[USBDiagnosticResult] = None,
+        adb_result: Optional[ABDDiagnosticResult] = None,
+        host_info: Optional[Dict[str, Any]] = None,
+        network_results: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        """Generate a comprehensive diagnostic report in Markdown.
+        
+        Returns:
+            Markdown formatted report string.
+        """
+        lines = []
+        
+        # Header
+        lines.append("# Samsung Galaxy Tab Diagnostic Report")
+        lines.append("")
+        lines.append(f"**Generated:** {datetime.now(timezone.utc).isoformat()}")
+        lines.append("")
+        
+        # Host Information
+        lines.append("## Host System Information")
+        lines.append("")
+        if host_info:
+            for key, value in host_info.items():
+                lines.append(f"- **{key}:** {value}")
+        else:
+            lines.append("_No host information provided_")
+        lines.append("")
+        
+        # USB Diagnostics
+        lines.append("## USB Diagnostics")
+        lines.append("")
+        if usb_result:
+            if usb_result.error:
+                lines.append(f"**Error:** {usb_result.error}")
+            else:
+                lines.append(f"- **Total devices detected:** {len(usb_result.devices)}")
+                lines.append(f"- **Samsung devices:** {len(usb_result.samsung_devices)}")
+                lines.append("")
+                
+                if usb_result.samsung_devices:
+                    lines.append("### Connected Samsung Devices")
+                    lines.append("")
+                    for device in usb_result.samsung_devices:
+                        lines.append(f"#### Device")
+                        lines.append("")
+                        lines.append(f"| Property | Value |")
+                        lines.append(f"|----------|-------|")
+                        lines.append(f"| Vendor ID | {device.vendor_id} |")
+                        lines.append(f"| Product ID | {device.product_id} |")
+                        lines.append(f"| Bus Number | {device.bus_number} |")
+                        lines.append(f"| Device Number | {device.device_number} |")
+                        if self.include_redacted:
+                            lines.append(f"| Manufacturer | {device.manufacturer or 'Unknown'} |")
+                            lines.append(f"| Product | {device.product or device.device_name} |")
+                        lines.append("")
+        else:
+            lines.append("_USB diagnostics not run_")
+        lines.append("")
+        
+        # ADB Diagnostics
+        lines.append("## ADB Diagnostics")
+        lines.append("")
+        if adb_result:
+            adict = adb_result.to_dict() if adb_result else {}
+            if adict.get("error"):
+                lines.append(f"**Error:** {adict['error']}")
+            else:
+                lines.append(f"- **ADB Available:** {adict.get('adb_available', 'Unknown')}")
+                lines.append(f"- **Devices visible:** {adict.get('device_count', 0)}")
+                if adict.get("devices"):
+                    lines.append("")
+                    lines.append("### Connected Devices")
+                    lines.append("")
+                    for dev in adict.get("devices", []):
+                        state = dev.get("state", "unknown")
+                        model = dev.get("model", "unknown")
+                        lines.append(f"- **{model}** ({dev.get('id', 'unknown')}): {state}")
+                lines.append("")
+        else:
+            lines.append("_ADB diagnostics not run_")
+        lines.append("")
+        
+        # Network Diagnostics
+        lines.append("## Network Diagnostics")
+        lines.append("")
+        if network_results:
+            if isinstance(network_results, dict):
+                for key, value in network_results.items():
+                    lines.append(f"- **{key}:** {value}")
+            else:
+                lines.append(str(network_results))
+        else:
+            lines.append("_Network diagnostics not run_")
+        lines.append("")
+        
+        # Footer
+        lines.append("---")
+        lines.append("")
+        lines.append("*This report was generated by Samsung Galaxy Tab Diagnostic Assistant*")
+        
+        return "\n".join(lines)

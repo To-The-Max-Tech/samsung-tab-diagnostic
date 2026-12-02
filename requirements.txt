@@ -1,0 +1,10 @@
+# Samsung Galaxy Tab Diagnostic Assistant
+# Core dependencies - minimal for read-only diagnostics
+
+# Standard library only for core diagnostics
+# Additional dependencies can be added as needed
+
+# Development dependencies (install with: pip install -e .[dev])
+# pytest>=7.0.0
+# pytest-cov>=4.0.0
+# ruff>=0.1.0
