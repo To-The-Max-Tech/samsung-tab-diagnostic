@@ -1,177 +1,201 @@
-"""OpenRouter AI provider for hosted LLM access."""
+"""OpenRouter AI provider for cloud model integration."""
 
 import json
 import os
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
-
-from samsung_diagnostic.ai.base import AIProvider
+import urllib.request
+import urllib.error
 
 
 @dataclass
-class OpenRouterConfig:
-    """Configuration for OpenRouter provider."""
-    api_key: str
-    model: str = "openai/gpt-4o-mini"
-    base_url: str = "https://openrouter.ai/api/v1"
-    timeout: int = 30
+class OpenRouterModel:
+    """OpenRouter model information."""
+    id: str
+    name: str
+    description: str
+    context_length: int
+    pricing: Dict[str, float]
+    architecture: Dict[str, Any]
+    top_provider: Dict[str, Any]
 
 
-class OpenRouterProvider(AIProvider):
-    """OpenRouter AI provider for hosted LLM access."""
-    
-    DEFAULT_MODEL = "openai/gpt-4o-mini"
-    
-    def __init__(self, config: Optional[OpenRouterConfig] = None, api_key: Optional[str] = None):
+@dataclass
+class OpenRouterResponse:
+    """OpenRouter API response."""
+    id: str
+    choices: List[Dict[str, Any]]
+    created: int
+    model: str
+    usage: Dict[str, int]
+
+
+class OpenRouterProvider:
+    """OpenRouter API client for cloud AI analysis."""
+
+    DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        timeout: int = 60,
+    ):
         """Initialize OpenRouter provider.
-        
+
         Args:
-            config: OpenRouterConfig object. If None, uses environment variables.
-            api_key: API key (alternative to config).
+            api_key: OpenRouter API key. If not provided, reads from
+                OPENROUTER_API_KEY environment variable.
+            base_url: API base URL. Defaults to https://openrouter.ai/api/v1
+            timeout: Request timeout in seconds.
         """
-        if config:
-            self._config = config
-        else:
-            self._config = OpenRouterConfig(
-                api_key=api_key or os.environ.get("OPENROUTER_API_KEY", ""),
-                model=os.environ.get("OPENROUTER_MODEL", self.DEFAULT_MODEL),
-            )
-    
-    @property
-    def name(self) -> str:
-        return "OpenRouter"
-    
-    @property
+        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
+        self.base_url = base_url or self.DEFAULT_BASE_URL
+        self.timeout = timeout
+        self._available = None
+
     def is_available(self) -> bool:
-        """Check if OpenRouter is configured with an API key.
-        
+        """Check if API key is configured and service is reachable.
+
         Returns:
-            True if API key is set.
+            True if configured and reachable.
         """
-        return bool(self._config.api_key)
-    
-    @property
-    def model(self) -> str:
-        return self._config.model
-    
-    def analyze(self, diagnostic_data: Dict[str, Any], max_tokens: int = 1000) -> Optional[str]:
-        """Analyze diagnostic data using OpenRouter.
-        
+        if not self.api_key:
+            return False
+
+        if self._available is not None:
+            return self._available
+
+        try:
+            req = urllib.request.Request(
+                f"{self.base_url}/models",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as response:
+                self._available = response.status == 200
+        except Exception:
+            self._available = False
+
+        return self._available
+
+    def list_models(self) -> List[OpenRouterModel]:
+        """List available models.
+
+        Returns:
+            List of OpenRouterModel objects.
+        """
+        if not self.is_available():
+            return []
+
+        try:
+            req = urllib.request.Request(
+                f"{self.base_url}/models",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                data = json.load(response)
+                models = []
+                for model_data in data.get("data", []):
+                    model = OpenRouterModel(
+                        id=model_data.get("id", ""),
+                        name=model_data.get("name", ""),
+                        description=model_data.get("description", ""),
+                        context_length=model_data.get("context_length", 0),
+                        pricing=model_data.get("pricing", {}),
+                        architecture=model_data.get("architecture", {}),
+                        top_provider=model_data.get("top_provider", {}),
+                    )
+                    models.append(model)
+                return models
+        except Exception:
+            return []
+
+    def chat_completion(
+        self,
+        model: str,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.7,
+        max_tokens: Optional[int] = None,
+        top_p: float = 1.0,
+    ) -> Optional[str]:
+        """Create a chat completion.
+
         Args:
-            diagnostic_data: The diagnostic data to analyze.
-            max_tokens: Maximum tokens for response.
-            
+            model: Model identifier (e.g., "anthropic/claude-3-opus").
+            messages: List of message dicts with 'role' and 'content'.
+            temperature: Sampling temperature.
+            max_tokens: Maximum tokens to generate.
+            top_p: Top-p sampling.
+
         Returns:
-            Analysis text or None if unavailable.
+            Generated response or None on error.
         """
-        if not self.is_available:
+        if not self.is_available():
             return None
-        
-        try:
-            import urllib.request
-            import urllib.error
-            
-            url = f"{self._config.base_url}/chat/completions"
-            prompt = self._build_analysis_prompt(diagnostic_data)
-            
-            data = {
-                "model": self._config.model,
-                "messages": [
-                    {"role": "system", "content": "You are a Samsung Galaxy Tab diagnostic assistant."},
-                    {"role": "user", "content": prompt}
-                ],
-                "max_tokens": max_tokens,
-                "temperature": 0.2,
-            }
-            
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(data).encode("utf-8"),
-                headers={
-                    "Authorization": f"Bearer {self._config.api_key}",
-                    "Content-Type": "application/json",
-                    "HTTP-Referer": "https://github.com/samdial",
-                    "X-Title": "Samsung Diagnostic Assistant",
-                },
-                method="POST"
-            )
-            
-            with urllib.request.urlopen(req, timeout=self._config.timeout) as response:
-                result = json.loads(response.read().decode("utf-8"))
-                
-                if "choices" in result and result["choices"]:
-                    return result["choices"][0]["message"]["content"]
-            
-        except Exception as e:
-            self._last_error = str(e)
-        
-        return None
-    
-    def generate_troubleshooting(self, diagnosis: str, context: Optional[Dict[str, Any]] = None) -> Optional[str]:
-        """Generate troubleshooting recommendations via OpenRouter.
-        
-        Args:
-            diagnosis: The diagnosis summary.
-            context: Additional context.
-            
-        Returns:
-            Troubleshooting steps or None.
-        """
-        return self.analyze({"diagnosis": diagnosis, "context": context or {}})
-    
-    def _build_analysis_prompt(self, diagnostic_data: Dict[str, Any]) -> str:
-        """Build prompt for analysis.
-        
-        Args:
-            diagnostic_data: Diagnostic information.
-            
-        Returns:
-            Formatted prompt string.
-        """
-        return f"""
-You are a Samsung Galaxy Tab diagnostic assistant. Analyze the following diagnostic data and provide helpful troubleshooting recommendations.
 
-Diagnostic Data:
-{json.dumps(diagnostic_data, indent=2)}
-
-Please provide:
-1. Key findings from the diagnostics
-2. Likely causes for any issues detected
-3. Recommended next steps for the user
-4. Any warnings about what the tool cannot do
-
-Keep your response clear, actionable, and focused on legitimate recovery options.
-"""
-
-    def check_health(self) -> Dict[str, Any]:
-        """Check the health of the OpenRouter connection.
-        
-        Returns:
-            Dictionary with health status.
-        """
-        status = {
-            "provider": self.name,
-            "available": self.is_available,
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "top_p": top_p,
         }
-        
-        if not self.is_available:
-            status["error"] = "API key not configured"
-            return status
-        
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
+
         try:
-            import urllib.request
+            data = json.dumps(payload).encode()
             req = urllib.request.Request(
-                f"{self._config.base_url}/models",
-                headers={"Authorization": f"Bearer {self._config.api_key}"},
-                method="GET"
+                f"{self.base_url}/chat/completions",
+                data=data,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.api_key}",
+                },
+                method="POST",
             )
-            with urllib.request.urlopen(req, timeout=5) as response:
-                status["models_endpoint"] = "ok"
-        except Exception as e:
-            status["models_endpoint"] = f"error: {e}"
-        
-        return status
-    
-    def close(self) -> None:
-        """Clean up - nothing to clean for HTTP client."""
-        pass
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                result = json.load(response)
+                choices = result.get("choices", [])
+                if choices:
+                    return choices[0].get("message", {}).get("content", "")
+                return ""
+        except urllib.error.HTTPError as e:
+            # Log error details
+            return None
+        except Exception:
+            return None
+
+    def get_model_pricing(self, model_id: str) -> Optional[Dict[str, float]]:
+        """Get pricing for a specific model.
+
+        Args:
+            model_id: Model identifier.
+
+        Returns:
+            Pricing dictionary or None.
+        """
+        models = self.list_models()
+        for model in models:
+            if model.id == model_id:
+                return model.pricing
+        return None
+
+
+def main():
+    """Test OpenRouter provider."""
+    provider = OpenRouterProvider()
+
+    if provider.is_available():
+        print("OpenRouter is available")
+        models = provider.list_models()
+        print(f"Found {len(models)} models")
+        for model in models[:5]:
+            print(f"  - {model.id} ({model.context_length} ctx)")
+    else:
+        print("OpenRouter not available (check OPENROUTER_API_KEY)")
+
+    return 0
+
+
+if __name__ == "__main__":
+    exit(main())

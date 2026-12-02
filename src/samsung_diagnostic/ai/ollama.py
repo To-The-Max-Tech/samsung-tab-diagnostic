@@ -1,166 +1,220 @@
-"""Ollama AI provider for local model inference."""
+"""Ollama AI provider for local model integration."""
 
 import json
-import subprocess
 from typing import Optional, Dict, Any, List
+from dataclasses import dataclass
+import urllib.request
+import urllib.error
 
-from samsung_diagnostic.ai.base import AIProvider
+
+@dataclass
+class OllamaModel:
+    """Ollama model information."""
+    name: str
+    model: str
+    modified_at: str
+    size: int
+    digest: str
+
+    @property
+    def size_gb(self) -> float:
+        """Get size in GB."""
+        return self.size / (1024 ** 3)
 
 
-class OllamaProvider(AIProvider):
-    """Ollama AI provider for local LLM inference."""
-    
-    DEFAULT_MODEL = "llama2"
-    
-    def __init__(self, model: str = DEFAULT_MODEL, base_url: str = "http://localhost:11434"):
+@dataclass
+class OllamaResponse:
+    """Ollama API response."""
+    model: str
+    created_at: str
+    response: str
+    done: bool
+    context: Optional[List[int]] = None
+    total_duration: Optional[int] = None
+    load_duration: Optional[int] = None
+    prompt_eval_count: Optional[int] = None
+    prompt_eval_duration: Optional[int] = None
+    eval_count: Optional[int] = None
+    eval_duration: Optional[int] = None
+
+
+class OllamaProvider:
+    """Ollama API client for local AI analysis."""
+
+    DEFAULT_HOST = "http://localhost:11434"
+
+    def __init__(self, host: Optional[str] = None, timeout: int = 60):
         """Initialize Ollama provider.
-        
+
         Args:
-            model: The Ollama model to use.
-            base_url: The Ollama server URL.
+            host: Ollama server URL. Defaults to http://localhost:11434
+            timeout: Request timeout in seconds.
         """
-        self._model = model
-        self._base_url = base_url
-        self._timeout = 30
-    
-    @property
-    def name(self) -> str:
-        return "Ollama"
-    
-    @property
+        self.host = host or self.DEFAULT_HOST
+        self.timeout = timeout
+        self._available = None
+
     def is_available(self) -> bool:
-        """Check if Ollama server is running and model is available.
-        
+        """Check if Ollama server is available.
+
         Returns:
-            True if Ollama is available.
+            True if server responds.
         """
+        if self._available is not None:
+            return self._available
+
         try:
-            result = subprocess.run(
-                ["ollama", "list"],
-                capture_output=True,
-                text=True,
-                timeout=5
-            )
-            if result.returncode == 0:
-                return self._model in result.stdout
-        except (subprocess.TimeoutExpired, FileNotFoundError):
-            pass
-        return False
-    
-    @property
-    def model(self) -> str:
-        return self._model
-    
-    def analyze(self, diagnostic_data: Dict[str, Any], max_tokens: int = 1000) -> Optional[str]:
-        """Analyze diagnostic data using Ollama.
-        
-        Args:
-            diagnostic_data: The diagnostic data to analyze.
-            max_tokens: Maximum tokens for response.
-            
-        Returns:
-            Analysis text or None if unavailable.
-        """
-        if not self.is_available:
-            return None
-        
-        prompt = self._build_analysis_prompt(diagnostic_data)
-        
-        try:
-            result = subprocess.run(
-                [
-                    "ollama", "run", self._model,
-                    "--keep_alive", "0",
-                ],
-                input=prompt,
-                capture_output=True,
-                text=True,
-                timeout=self._timeout * 3
-            )
-            
-            if result.returncode == 0:
-                return result.stdout.strip()
-            
-        except subprocess.TimeoutExpired:
-            return None
+            req = urllib.request.Request(f"{self.host}/api/tags")
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self._available = response.status == 200
         except Exception:
-            return None
-        
-        return None
-    
-    def generate_troubleshooting(self, diagnosis: str, context: Optional[Dict[str, Any]] = None) -> Optional[str]:
-        """Generate troubleshooting recommendations via Ollama.
-        
-        Args:
-            diagnosis: The diagnosis summary.
-            context: Additional context.
-            
+            self._available = False
+
+        return self._available
+
+    def list_models(self) -> List[OllamaModel]:
+        """List available models.
+
         Returns:
-            Troubleshooting steps or None.
-        """
-        return self.analyze({"diagnosis": diagnosis, "context": context or {}})
-    
-    def _build_analysis_prompt(self, diagnostic_data: Dict[str, Any]) -> str:
-        """Build prompt for analysis.
-        
-        Args:
-            diagnostic_data: Diagnostic information.
-            
-        Returns:
-            Formatted prompt string.
-        """
-        return f"""
-You are a Samsung Galaxy Tab diagnostic assistant. Analyze the following diagnostic data and provide helpful troubleshooting recommendations.
-
-Diagnostic Data:
-{json.dumps(diagnostic_data, indent=2)}
-
-Please provide:
-1. Key findings from the diagnostics
-2. Likely causes for any issues detected
-3. Recommended next steps for the user
-4. Any warnings about what the tool cannot do
-
-Keep your response clear, actionable, and focused on legitimate recovery options.
-"""
-
-    def pull_model(self) -> bool:
-        """Pull the model if not available.
-        
-        Returns:
-            True if model is now available.
+            List of OllamaModel objects.
         """
         try:
-            subprocess.run(
-                ["ollama", "pull", self._model],
-                capture_output=True,
-                text=True,
-                timeout=300  # 5 minutes for downloading
+            req = urllib.request.Request(f"{self.host}/api/tags")
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                data = json.load(response)
+                models = []
+                for model_data in data.get("models", []):
+                    model = OllamaModel(
+                        name=model_data.get("name", ""),
+                        model=model_data.get("model", ""),
+                        modified_at=model_data.get("modified_at", ""),
+                        size=model_data.get("size", 0),
+                        digest=model_data.get("digest", ""),
+                    )
+                    models.append(model)
+                return models
+        except Exception:
+            return []
+
+    def pull_model(self, model_name: str) -> bool:
+        """Pull a model from Ollama registry.
+
+        Args:
+            model_name: Name of model to pull.
+
+        Returns:
+            True if successful.
+        """
+        try:
+            data = json.dumps({"name": model_name}).encode()
+            req = urllib.request.Request(
+                f"{self.host}/api/pull",
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
             )
-            return self.is_available
+            with urllib.request.urlopen(req, timeout=self.timeout * 10) as response:
+                # Streaming response - just check for success
+                return True
         except Exception:
             return False
-    
-    def list_installed_models(self) -> List[str]:
-        """List all installed Ollama models.
-        
+
+    def generate(
+        self,
+        model: str,
+        prompt: str,
+        system: Optional[str] = None,
+        temperature: float = 0.7,
+        top_p: float = 0.9,
+    ) -> Optional[str]:
+        """Generate text using a model.
+
+        Args:
+            model: Model name.
+            prompt: User prompt.
+            system: System prompt.
+            temperature: Sampling temperature.
+            top_p: Top-p sampling.
+
         Returns:
-            List of model names.
+            Generated text or None on error.
         """
+        payload = {
+            "model": model,
+            "prompt": prompt,
+            "temperature": temperature,
+            "top_p": top_p,
+            "stream": False,
+        }
+        if system:
+            payload["system"] = system
+
         try:
-            result = subprocess.run(
-                ["ollama", "list"],
-                capture_output=True,
-                text=True,
-                timeout=10
+            data = json.dumps(payload).encode()
+            req = urllib.request.Request(
+                f"{self.host}/api/generate",
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
             )
-            if result.returncode == 0:
-                lines = result.stdout.strip().split("\n")[1:]  # Skip header
-                return [line.split()[0] for line in lines if line.strip()]
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                result = json.load(response)
+                return result.get("response", "")
         except Exception:
-            pass
-        return []
-    
-    def close(self) -> None:
-        """Clean up - nothing to clean for Ollama client."""
-        pass
+            return None
+
+    def chat(
+        self,
+        model: str,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.7,
+    ) -> Optional[str]:
+        """Chat with a model using messages format.
+
+        Args:
+            model: Model name.
+            messages: List of message dicts with 'role' and 'content'.
+            temperature: Sampling temperature.
+
+        Returns:
+            Generated response or None on error.
+        """
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "stream": False,
+        }
+
+        try:
+            data = json.dumps(payload).encode()
+            req = urllib.request.Request(
+                f"{self.host}/api/chat",
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                result = json.load(response)
+                return result.get("message", {}).get("content", "")
+        except Exception:
+            return None
+
+
+def main():
+    """Test Ollama provider."""
+    provider = OllamaProvider()
+
+    if provider.is_available():
+        print("Ollama is available")
+        models = provider.list_models()
+        for model in models:
+            print(f"  - {model.name} ({model.size_gb:.1f} GB)")
+    else:
+        print("Ollama not available at http://localhost:11434")
+
+    return 0
+
+
+if __name__ == "__main__":
+    exit(main())

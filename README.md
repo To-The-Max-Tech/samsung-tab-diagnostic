@@ -201,7 +201,7 @@ sudo journalctl -k -b | grep -iE 'samsung|04e8|usb|cdc_acm' | tail -n 80
 The application will progressively automate these read-only checks.
 
 Example Project Structure
-
+```
 samsung-galaxy-tab-diagnostic-assistant/
 │
 ├── README.md
@@ -243,7 +243,7 @@ samsung-galaxy-tab-diagnostic-assistant/
 ├── scripts/
 ├── docs/
 └── requirements.txt
-
+```
 Security
 
 Security is a core design requirement.

@@ -1,56 +1,70 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "samsung-diagnostic"
 version = "0.1.0"
-description = "Samsung Galaxy Tab Diagnostic Assistant - Read-only diagnostic tool"
+description = "An AI-assisted diagnostic and troubleshooting toolkit for Samsung Galaxy tablets"
 readme = "README.md"
-requires-python = ">=3.10"
 license = {text = "MIT"}
+requires-python = ">=3.10"
 authors = [
     {name = "Samsung Diagnostic Team"}
 ]
+keywords = ["diagnostic", "samsung", "android", "tablet", "usb", "adb"]
 classifiers = [
     "Development Status :: 3 - Alpha",
+    "Environment :: Console",
     "Intended Audience :: Developers",
-    "Intended Audience :: Science/Research",
+    "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
+    "Operating System :: Ubuntu",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "Topic :: Scientific/Engineering",
     "Topic :: System :: Distributed Computing",
-    "Typing :: Typed",
+    "Topic :: Utilities",
 ]
-keywords = ["diagnostic", "samsung", "android", "usb", "adb"]
+dependencies = [
+    "requests>=2.31.0",
+]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
     "ruff>=0.1.0",
-    "mypy>=1.0.0",
 ]
+ai = [
+    "requests>=2.31.0",
+]
+
+[project.scripts]
+samsung-diagnostic = "samsung_diagnostic.main:main"
+
+[project.urls]
+Homepage = "https://github.com/untethered/samsung-tab-diagnostic"
+Documentation = "https://github.com/untethered/samsung-tab-diagnostic#readme"
+Repository = "https://github.com/untethered/samsung-tab-diagnostic.git"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.ruff]
-line-length = 88
-target-version = "py310"
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "N", "UP", "B", "C4"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP"]
 
 [tool.coverage.run]
 source = ["src/samsung_diagnostic"]
@@ -61,5 +75,5 @@ exclude_lines = [
     "pragma: no cover",
     "def __repr__",
     "raise NotImplementedError",
-    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
 ]
