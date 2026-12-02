@@ -1,3 +1,4 @@
+![](https://raw.githubusercontent.com/To-The-Max-Tech/samsung-tab-diagnostic/refs/heads/master/docs/Samsung%20Galaxy%20Tab%20Diagnostic%20Assistant.png)
 # Samsung Galaxy Tab Diagnostic Assistant
 
 ### An AI-assisted diagnostic and troubleshooting toolkit for Samsung Galaxy tablets.
